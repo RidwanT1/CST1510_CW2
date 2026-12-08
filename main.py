@@ -16,6 +16,37 @@ init_session()
 conn = connect_database()
 create_user_table(conn)
 
+# --- NEW CODE: Automatically load data on the cloud if it's missing ---
+import sqlite3
+import requests
+import pandas as pd
+
+try:
+    
+    conn.execute("SELECT 1 FROM records LIMIT 1")
+except sqlite3.OperationalError:
+    
+    with st.spinner("First time setup: Fetching data from the API..."):
+        url = "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=500"
+        try:
+            response = requests.get(url, timeout=15)
+            response.raise_for_status()
+            data = response.json()
+            
+            
+            df = pd.json_normalize(data["features"], sep="_")
+            
+            
+            df = df[["properties_mag", "properties_place", "properties_time", "properties_type", "properties_status"]]
+            df.columns = ["mag", "place", "time", "type", "status"]
+            
+            
+            df.to_sql("records", conn, if_exists="replace", index=False)
+            st.success("Data loaded successfully!")
+        except Exception as e:
+            st.error(f"Failed to fetch data: {e}")
+# ----------------------------------------------------------------------
+
 st.title("CST1510 Data App")
 
 if st.session_state["logged_in"]:
